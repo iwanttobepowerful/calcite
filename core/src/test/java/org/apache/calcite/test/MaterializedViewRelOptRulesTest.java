@@ -125,6 +125,47 @@ class MaterializedViewRelOptRulesTest {
         .ok();
   }
 
+  /** Test case for
+   * <a href="https://issues.apache.org/jira/browse/CALCITE-8006">[CALCITE-8006]
+   * MaterializedViewAggregateRule fails to roll up a view when the query has
+   * an equality predicate on a grouping column</a>. */
+  @Test void testAggregateRollupWithEqualityOnGroupColumn() {
+    sql("select \"empid\", \"deptno\", count(*) as c, sum(\"salary\") as s\n"
+            + "from \"emps\" group by \"empid\", \"deptno\"",
+        "select \"deptno\", count(*) as c, sum(\"salary\") as s\n"
+            + "from \"emps\" where \"deptno\" = 10 group by \"deptno\"")
+        .ok();
+  }
+
+  /** As {@link #testAggregateRollupWithEqualityOnGroupColumn()}, but with a
+   * range predicate, which does not make the grouping column constant. */
+  @Test void testAggregateRollupWithRangeOnGroupColumn() {
+    sql("select \"empid\", \"deptno\", count(*) as c, sum(\"salary\") as s\n"
+            + "from \"emps\" group by \"empid\", \"deptno\"",
+        "select \"deptno\", count(*) as c, sum(\"salary\") as s\n"
+            + "from \"emps\" where \"deptno\" > 10 group by \"deptno\"")
+        .ok();
+  }
+
+  /** A global count returns one row with zero on empty input, whereas
+   * grouping by a constant returns no rows. */
+  @Test void testConstantGroupKeyOnGlobalAggregateView() {
+    sql("select count(*) as c from \"emps\" where \"deptno\" = 99",
+        "select \"deptno\", count(*) as c from \"emps\"\n"
+            + "where \"deptno\" = 99 group by \"deptno\"")
+        .noMat();
+  }
+
+  /** As {@link #testConstantGroupKeyOnGlobalAggregateView()}, but the view
+   * also produces no rows on empty input, so the rollup is valid. */
+  @Test void testConstantGroupKeyOnGroupedView() {
+    sql("select \"empid\", \"deptno\", count(*) as c from \"emps\"\n"
+            + "group by \"empid\", \"deptno\"",
+        "select \"deptno\", count(*) as c from \"emps\"\n"
+            + "where \"deptno\" = 99 group by \"deptno\"")
+        .ok();
+  }
+
   @Test void testAggregateMaterializationNoAggregateFuncs5() {
     sql("select \"empid\", \"deptno\"\n"
             + "from \"emps\" where \"deptno\" = 5 group by \"empid\", \"deptno\"",
